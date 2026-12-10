@@ -515,10 +515,10 @@ const TYPE_LABEL={mc:'Escolha a resposta certa',out:'O que aparece na tela?',fil
 function hl(code, fill){
   const KW=new Set(['if','else','elif','for','in','while','def','return','True','False','and','or','not','import','from','break','None']);
   const FN=new Set(['print','range','len','input','int','str','random','randint','choice','append','upper','sleep']);
-  const parts=code.split(/("[^"\n]*"|#[^\n]*|\b\d+\b|\b[A-Za-z_]\w*\b|___)/);
-  return parts.map((p,i)=>{
+  // a lacuna ___ é separada primeiro, para nunca grudar numa palavra ("dia___") nem sumir dentro de um texto
+  const blank=`<span class="blank ${fill?'filled':''}">${fill?esc(fill):'&nbsp;'}</span>`;
+  const seg=s=>s.split(/("[^"\n]*"|#[^\n]*|\b\d+\b|\b[A-Za-z_]\w*\b)/).map((p,i)=>{
     if(i%2===0) return esc(p);
-    if(p==='___') return `<span class="blank ${fill?'filled':''}">${fill?esc(fill):'&nbsp;'}</span>`;
     if(p[0]==='"') return `<span class="str">${esc(p)}</span>`;
     if(p[0]==='#') return `<span class="com">${esc(p)}</span>`;
     if(/^\d/.test(p)) return `<span class="num">${p}</span>`;
@@ -526,6 +526,7 @@ function hl(code, fill){
     if(FN.has(p)) return `<span class="fn">${p}</span>`;
     return esc(p);
   }).join('');
+  return String(code).split('___').map(seg).join(blank);
 }
 
 function renderLesson(){
@@ -648,7 +649,7 @@ function renderFail(){
   } else {
     screen('Os corações acabaram 💔','Errar faz parte de aprender! Todo programador erra muitas vezes. Que tal rever as dicas e tentar de novo?',[['retry','Tentar de novo'],['tipsAgain','📖 Rever as dicas','ghost'],['home','Voltar','ghost']]);
     document.getElementById('retry').onclick=()=>startLesson(run.u,run.l);
-    document.getElementById('tipsAgain').onclick=()=>showTips(run.u,run.l);
+    document.getElementById('tipsAgain').onclick=()=>{ L=null; showTips(run.u,run.l); };
   }
 }
 
@@ -799,23 +800,12 @@ document.addEventListener('keydown',e=>{
   const n=+e.key; if(n>=1&&n<=4){const o=app.querySelector(`.opt[data-i="${n-1}"]`); if(o) o.click();}
 });
 
-/* Progresso recuperado do IndexedDB depois que a tela já abriu */
-function lateRecovered(){
-  applyFreezes(); syncMedals(); save();
-  const nm=document.getElementById('nm'); if(nm && S.name) nm.closest('.modal').remove(); // não pede o nome de novo
-  if(!L && document.querySelector('#app .shell')){ lastXP=null; renderHome(); } // não interrompe lição nem treino
-  toast('Encontrei seu progresso guardado e trouxe de volta! 💜');
-}
-
 /* ========================= INÍCIO ========================= */
 (async function init(){
   // 1) se o navegador apagou a cópia principal, tenta recuperar do IndexedDB.
-  //    Espera no máximo 1,5 s; se a leitura demorar mais, a tela é atualizada quando ela terminar
-  //    (e nada é gravado até lá, para não passar por cima da cópia mais nova).
-  let late = false;
-  const recovered = () => late ? lateRecovered() : setTimeout(()=>toast('Encontrei seu progresso guardado e trouxe de volta! 💜'),600);
-  await Promise.race([recoverFromIDB(recovered), new Promise(r=>setTimeout(r,1500))]);
-  late = true;
+  //    A tela só abre depois dessa leitura (normalmente leva milissegundos),
+  //    então nada que ela fizer no app pode ser desfeito por uma recuperação atrasada.
+  if(await recoverFromIDB()) setTimeout(()=>toast('Encontrei seu progresso guardado e trouxe de volta! 💜'),600);
   // 2) protetor de sequência e medalhas que já tinham sido ganhas
   keepLegacyMedals();
   applyFreezes();

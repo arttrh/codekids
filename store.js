@@ -34,12 +34,22 @@ function cleanState(o){
   for(const k of Object.keys(d)){
     const v = o[k];
     if(v === undefined) continue;
-    if(isMap(d[k])) s[k] = isMap(v) ? v : d[k];
+    if(isMap(d[k])) s[k] = isMap(v) ? cleanMap(k, v) : d[k];
     else if(typeof d[k] === 'number') s[k] = isNum(v) ? v : d[k];
     else if(typeof d[k] === 'string') s[k] = typeof v === 'string' ? v : d[k];
     else if(typeof d[k] === 'boolean') s[k] = typeof v === 'boolean' ? v : d[k];
   }
   return s;
+}
+/* Cada mapa só guarda o tipo certo de valor: números (XP por dia, níveis), datas (medalhas) ou "feito" */
+function cleanMap(k, m){
+  const out = {};
+  for(const [key, v] of Object.entries(m)){
+    if(k === 'days' || k === 'inf'){ if(isNum(v)) out[key] = v; }
+    else if(k === 'got'){ if(typeof v === 'string') out[key] = v; }
+    else if(v === true || v === 1) out[key] = true; // done, seenTips
+  }
+  return out;
 }
 
 function readLS(k){ try{ const r = localStorage.getItem(k); return r ? cleanState(JSON.parse(r)) : null; }catch(e){ return null; } }
@@ -60,12 +70,7 @@ function load(){
 let S = load();
 let storageOK = true, persisted = false;
 
-/* Enquanto a cópia do IndexedDB ainda está sendo lida, nada é gravado,
-   para uma cópia mais velha nunca passar por cima de uma mais nova. */
-let saveHold = false, savePending = false;
-
 function save(){
-  if(saveHold){ savePending = true; return; }
   S.savedAt = Date.now();
   const j = JSON.stringify(S);
   try{ localStorage.setItem(KEY, j); localStorage.setItem(BAK, j); storageOK = true; }
@@ -100,23 +105,17 @@ const IDB = {
   }
 };
 
-/* Se o navegador apagou o localStorage mas o IndexedDB ainda tem os dados, recupera */
-async function recoverFromIDB(onRecovered){
-  saveHold = true;
-  let recovered = false;
-  try{
-    const raw = await IDB.get('state');
-    let o = null; try{ o = raw ? cleanState(JSON.parse(raw)) : null; }catch(e){}
-    if(hasProgress(o) && (!hasProgress(S) || (o.savedAt||0) > (S.savedAt||0))){
-      // junta o que ela já fez nesta sessão (se fez algo) com o progresso recuperado
-      if(hasProgress(S)) Object.assign(o.done, S.done);
-      S = o; recovered = true;
-    }
-  }finally{
-    saveHold = false;
-    if(recovered || savePending){ savePending = false; save(); }
+/* Se o navegador apagou o localStorage mas o IndexedDB ainda tem os dados, recupera.
+   Roda ANTES de a tela abrir, então nada mais mexe no progresso enquanto isso.
+   Se a leitura demorar mais que maxWait, desiste e segue com o que já tem
+   (uma resposta atrasada é ignorada e nunca passa por cima do que ela fizer depois). */
+async function recoverFromIDB(maxWait = 4000){
+  const raw = await Promise.race([IDB.get('state'), new Promise(r => setTimeout(() => r(null), maxWait))]);
+  let o = null; try{ o = raw ? cleanState(JSON.parse(raw)) : null; }catch(e){}
+  if(hasProgress(o) && (!hasProgress(S) || (o.savedAt||0) > (S.savedAt||0))){
+    S = o; save(); return true;
   }
-  if(recovered && onRecovered) onRecovered();
+  return false;
 }
 
 /* Pede ao navegador para NÃO apagar os dados sozinho (ex.: quando o celular fica sem espaço) */
