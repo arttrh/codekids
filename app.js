@@ -153,7 +153,7 @@ function go(v){
 }
 
 function renderHome(){
-  L=null;
+  L=null; MO.clear();
   const st=curStreak();
   const bump = lastXP!==null && lastXP!==S.xp; lastXP=S.xp;
   app.innerHTML=`<div class="shell">
@@ -301,13 +301,22 @@ function meView(){
     <div class="foot-links"><button data-do="reset">Recomeçar do zero</button></div>`;
 }
 const isInstalled = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone===true;
+/* Mostra quantas das 3 cópias foram gravadas da última vez */
+function copiesLine(){
+  const list=[saved.main,saved.bak,saved.idb];
+  if(list.every(v=>v===null)) return `<li class="ok">✓ Guardado em 3 cópias</li>`;
+  const ok=list.filter(v=>v!==false).length;
+  if(ok===3) return `<li class="ok">✓ Salvo agora mesmo nas 3 cópias</li>`;
+  if(ok===0) return `<li class="bad">⚠️ Não consegui salvar. O navegador está no modo anônimo ou sem espaço?</li>`;
+  return `<li class="warn">⚠️ Salvo em ${ok} de 3 cópias. Faça um backup para garantir.</li>`;
+}
 function dataCard(){
   const lb = S.lastBackup ? new Date(S.lastBackup).toLocaleDateString('pt-BR') : 'nunca';
   return `<section class="card data card-in">
     <h3>💾 Onde fica o seu progresso</h3>
     <p>Fica salvo <b>neste aparelho</b>, dentro do navegador, em 3 cópias. Se trocar de celular ou limpar o navegador, use um backup para trazer tudo de volta.</p>
     <ul class="checks">
-      <li class="${storageOK?'ok':'bad'}">${storageOK?'✓ Salvo agora mesmo':'⚠️ Não consegui salvar. O navegador está no modo anônimo?'}</li>
+      ${copiesLine()}
       <li class="${persisted?'ok':'warn'}">${persisted?'✓ Protegido contra limpeza automática':'• Proteção contra limpeza automática: depende do navegador'}</li>
       <li class="${isInstalled()?'ok':'warn'}">${isInstalled()?'✓ Instalado como app':'• Ainda não está na tela inicial <button class="link" data-do="install">Como instalar?</button>'}</li>
       <li class="${S.lastBackup?'ok':'warn'}">${S.lastBackup?'✓':'•'} Último backup: ${lb}</li>
@@ -377,12 +386,24 @@ app.addEventListener('click', e=>{
 });
 
 /* ========================= MODAL / SHEET ========================= */
+/* Enquanto um diálogo está aberto, a tela de trás não recebe toque nem teclado */
+let modalOpener=null;
+new MutationObserver(()=>{
+  const open=!!document.querySelector('.modal');
+  if(app.inert!==open){
+    app.inert=open;
+    if(!open && modalOpener && modalOpener.isConnected) modalOpener.focus({preventScroll:true});
+    if(!open) modalOpener=null;
+  }
+}).observe(document.body,{childList:true});
 function modal(inner, onAct, cls=''){
+  if(!document.querySelector('.modal')) modalOpener=document.activeElement;
   const m=document.createElement('div'); m.className='modal '+cls;
   m.setAttribute('role','dialog'); m.setAttribute('aria-modal','true');
   m.innerHTML=`<div class="box">${inner}</div>`;
   document.body.appendChild(m);
   M_.animate(m);
+  const f=m.querySelector('input,textarea,[data-act]'); if(f) setTimeout(()=>{ if(!m.contains(document.activeElement)) f.focus({preventScroll:true}); },60);
   m.addEventListener('click',e=>{
     if(e.target===m && cls.includes('sheet')){ m.remove(); return; }
     const a=e.target.closest('[data-act]'); if(a){ const r=onAct&&onAct(a.dataset.act,m); if(r!==false) m.remove(); }
@@ -442,10 +463,22 @@ function showRestore(){
     <div class="stack"><button class="btn purple" data-act="go">Restaurar</button><button class="btn ghost" data-act="close">Cancelar</button></div>`,
     (act,el)=>{
       if(act!=='go') return;
+      if(reading){ toast('Espere, ainda estou lendo o arquivo…'); return false; }
       let data; try{ data=parseBackup(el.querySelector('#rin').value); }catch(e){ MO.nope(el.querySelector('#rin')); toast('Esse código não parece um backup do CodeKids.'); return false; }
       setTimeout(()=>confirmRestore(data),50);
     }, 'sheet');
-  m.querySelector('#rfile').addEventListener('change',async e=>{ const f=e.target.files[0]; if(f) m.querySelector('#rin').value=await f.text(); });
+  // cada arquivo escolhido ganha um número; só o resultado da escolha mais recente vale
+  let reading=false, pickId=0;
+  const rin=m.querySelector('#rin'), go=m.querySelector('[data-act=go]');
+  m.querySelector('#rfile').addEventListener('change',async e=>{
+    const f=e.target.files[0], id=++pickId; if(!f) return;
+    rin.value=''; reading=true; go.disabled=true;
+    let text=null; try{ text=await f.text(); }catch(err){}
+    if(id!==pickId) return; // outra escolha chegou depois: ignora esta
+    reading=false; go.disabled=false;
+    if(text===null){ toast('Não consegui ler esse arquivo. Tente de novo.'); return; }
+    rin.value=text;
+  });
 }
 function confirmRestore(data){
   const lessons=Object.keys(data.done||{}).length;
@@ -704,7 +737,7 @@ function finish(){
 /* ========================= TREINO INFINITO ========================= */
 function startTrain(id){
   const T=TRACKS.find(t=>t.id===id); if(!T) return;
-  const level=(S.inf[id]||0)+1, qs=trainQuestions(id, level);
+  const level=Math.floor(S.inf[id]||0)+1, qs=trainQuestions(id, level);
   if(!qs.length){ toast('Faça algumas lições primeiro! 📚'); return; }
   L=newRun({mode:'train', track:id, level, color:T.color, queue:qs.map(prep), total:qs.length});
   renderLesson();
@@ -712,7 +745,6 @@ function startTrain(id){
 function finishTrain(){
   const T=TRACKS.find(t=>t.id===L.track), prevDay=S.lastDay, perfect=L.mistakes===0, gain=10+(perfect?5:0);
   addXP(gain);
-  if(perfect) S.perfects=(S.perfects||0)+1;
   S.inf[L.track]=Math.max(S.inf[L.track]||0, L.level);
   const newly=syncMedals(); save();
   const star = L.level%5===0;
@@ -728,22 +760,25 @@ function finishTrain(){
 
 /* ========================= TESTE PARA PULAR ========================= */
 const TEST_SIZE=10, TEST_HEARTS=3;
+// pelo menos 1 pergunta de cada unidade que será marcada como feita (+1 extra da mais recente)
+const testSize = t => Math.max(TEST_SIZE, t+1);
 function openJump(t){
   const U=UNITS[t];
   modal(`<div style="--uc:${U.color}">
     <div class="sheet-em">⏩</div>
     <h2>Pular para a Unidade ${t+1}?</h2>
     <p>Mostre que você já sabe tudo das <b>Unidades 1 a ${t}</b>! Se passar, elas ficam completas e a Unidade ${t+1} é liberada.</p>
-    <div class="sheet-info"><span>📝 ${TEST_SIZE} perguntas</span><span>❤️ ${TEST_HEARTS} corações</span><span>🚫 sem dicas</span></div>
+    <div class="sheet-info"><span>📝 ${testSize(t)} perguntas</span><span>❤️ ${TEST_HEARTS} corações</span><span>🚫 sem dicas</span></div>
     <div class="stack"><button class="btn uc" data-act="go">Começar o teste</button><button class="btn ghost" data-act="no">Agora não</button></div></div>`,
     act=>{ if(act==='go') startTest(t); }, 'sheet');
 }
 function startTest(t){
   // perguntas de todas as unidades puladas, com mais peso nas mais recentes
   const pools=[]; for(let u=0;u<t;u++) pools.push(shuffle(UNITS[u].lessons.flatMap(Ls=>Ls.qs)));
-  const chosen=[];
-  while(chosen.length<TEST_SIZE && pools.some(p=>p.length)){
-    for(let u=t-1;u>=0 && chosen.length<TEST_SIZE;u--){ if(pools[u].length) chosen.push(pools[u].pop()); if(u===t-1&&pools[u].length&&chosen.length<TEST_SIZE) chosen.push(pools[u].pop()); }
+  const size=testSize(t), chosen=[];
+  for(let u=0;u<t;u++) if(pools[u].length) chosen.push(pools[u].pop()); // 1 de cada unidade
+  while(chosen.length<size && pools.some(p=>p.length)){                 // o resto, das mais recentes
+    for(let u=t-1;u>=0 && chosen.length<size;u--){ if(pools[u].length) chosen.push(pools[u].pop()); if(u===t-1&&pools[u].length&&chosen.length<size) chosen.push(pools[u].pop()); }
   }
   const qs=shuffle(chosen);
   L=newRun({mode:'test',target:t,u:t,l:0,color:UNITS[t].color,queue:qs.map(prep),total:qs.length,hearts:TEST_HEARTS});
@@ -800,17 +835,26 @@ document.addEventListener('keydown',e=>{
   const n=+e.key; if(n>=1&&n<=4){const o=app.querySelector(`.opt[data-i="${n-1}"]`); if(o) o.click();}
 });
 
+/* Se outra aba salvar, esta aba atualiza a memória para não gravar um estado velho por cima */
+addEventListener('storage',e=>{ if(e.key===KEY && refreshFromOtherTab() && !L && !document.querySelector('.modal') && document.querySelector('.shell')) renderHome(); });
+
 /* ========================= INÍCIO ========================= */
 (async function init(){
   // 1) se o navegador apagou a cópia principal, tenta recuperar do IndexedDB.
   //    A tela só abre depois dessa leitura (normalmente leva milissegundos),
   //    então nada que ela fizer no app pode ser desfeito por uma recuperação atrasada.
   if(await recoverFromIDB()) setTimeout(()=>toast('Encontrei seu progresso guardado e trouxe de volta! 💜'),600);
-  // 2) protetor de sequência e medalhas que já tinham sido ganhas
+  // 2) se outra aba salvou enquanto isso, usa o que ela salvou
+  refreshFromOtherTab();
+  // 3) protetor de sequência e medalhas que já tinham sido ganhas
+  const before=JSON.stringify(S);
   keepLegacyMedals();
   applyFreezes();
   syncMedals();
-  if(hasProgress(S)) save(); // garante as 3 cópias para quem já usava a versão antiga
+  // só grava se algo mudou ou se falta alguma das 3 cópias (quem vinha da versão antiga).
+  // Abrir o app sem mudar nada nunca grava por cima de outra aba.
+  const missingCopy = hasProfile(S) && (!localStorage.getItem(BAK) || !IDB_HAD);
+  if(JSON.stringify(S)!==before || missingCopy) save();
   renderHome();
   askPersist().then(()=>{ if(view==='me' && !L) renderHome(); });
   if(!S.name) askName();

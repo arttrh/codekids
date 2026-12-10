@@ -45,7 +45,8 @@ function cleanState(o){
 function cleanMap(k, m){
   const out = {};
   for(const [key, v] of Object.entries(m)){
-    if(k === 'days' || k === 'inf'){ if(isNum(v)) out[key] = v; }
+    if(k === 'days'){ if(isNum(v)) out[key] = v; }
+    else if(k === 'inf'){ if(Number.isSafeInteger(v) && v >= 0) out[key] = v; } // nível de treino é sempre inteiro
     else if(k === 'got'){ if(typeof v === 'string') out[key] = v; }
     else if(v === true || v === 1) out[key] = true; // done, seenTips
   }
@@ -54,11 +55,15 @@ function cleanMap(k, m){
 
 function readLS(k){ try{ const r = localStorage.getItem(k); return r ? cleanState(JSON.parse(r)) : null; }catch(e){ return null; } }
 const hasProgress = o => !!o && (o.xp > 0 || Object.keys(o.done||{}).length > 0);
+/* Perfil que vale a pena recuperar: tem progresso ou pelo menos um nome */
+const hasProfile = o => !!o && (hasProgress(o) || !!o.name);
 
 /* Estado da versão antiga (antes das medalhas guardadas)? Usado para manter medalhas já ganhas. */
 let LEGACY = false;
+let LOCAL_FOUND = false; // havia alguma cópia válida no localStorage ao abrir?
 function load(){
   const main = readLS(KEY), bak = readLS(BAK);
+  LOCAL_FOUND = !!(main || bak);
   let src = main;
   if(!hasProgress(main) && hasProgress(bak)) src = bak;                 // principal sumiu: usa a reserva
   else if(main && bak && (bak.savedAt||0) > (main.savedAt||0)) src = bak; // reserva mais nova
@@ -68,14 +73,17 @@ function load(){
 }
 
 let S = load();
-let storageOK = true, persisted = false;
+let persisted = false;
+/* Resultado da última gravação de cada cópia (null = ainda não sabemos) */
+const saved = { main:null, bak:null, idb:null };
 
 function save(){
   S.savedAt = Date.now();
   const j = JSON.stringify(S);
-  try{ localStorage.setItem(KEY, j); localStorage.setItem(BAK, j); storageOK = true; }
-  catch(e){ storageOK = false; }
-  IDB.set('state', j);
+  try{ localStorage.setItem(KEY, j); saved.main = true; }catch(e){ saved.main = false; }
+  try{ localStorage.setItem(BAK, j); saved.bak = true; }catch(e){ saved.bak = false; }
+  const at = S.savedAt;
+  IDB.set('state', j).then(ok => { if(S.savedAt === at || !ok) saved.idb = ok; });
 }
 
 /* ---------- IndexedDB (terceira cópia) ---------- */
@@ -97,8 +105,15 @@ const IDB = {
       return await new Promise((res, rej) => { const q = db.transaction('kv').objectStore('kv').get(k); q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error); });
     }catch(e){ return null; }
   },
+  /* Só responde true depois que o navegador confirmou a gravação (evento "complete") */
   async set(k, v){
-    try{ const db = await this.open(); db.transaction('kv','readwrite').objectStore('kv').put(v, k); }catch(e){}
+    try{ const db = await this.open();
+      return await new Promise(res => {
+        const tx = db.transaction('kv','readwrite');
+        tx.oncomplete = () => res(true); tx.onerror = tx.onabort = () => res(false);
+        tx.objectStore('kv').put(v, k);
+      });
+    }catch(e){ return false; }
   },
   async del(k){
     try{ const db = await this.open(); db.transaction('kv','readwrite').objectStore('kv').delete(k); }catch(e){}
@@ -108,13 +123,27 @@ const IDB = {
 /* Se o navegador apagou o localStorage mas o IndexedDB ainda tem os dados, recupera.
    Roda ANTES de a tela abrir, então nada mais mexe no progresso enquanto isso.
    Se a leitura demorar mais que maxWait, desiste e segue com o que já tem
-   (uma resposta atrasada é ignorada e nunca passa por cima do que ela fizer depois). */
+   (uma resposta atrasada é ignorada e nunca passa por cima do que ela fizer depois).
+   Regra: a cópia do IndexedDB só entra se o localStorage não tinha NENHUMA cópia válida
+   (o navegador apagou) ou se ela é mais nova. Assim um "Recomeçar do zero" confirmado,
+   que grava um estado vazio com data nova, nunca é desfeito por um registro antigo. */
+let IDB_HAD = false; // o IndexedDB já tinha uma cópia? (se não, a abertura cria uma)
 async function recoverFromIDB(maxWait = 4000){
-  const raw = await Promise.race([IDB.get('state'), new Promise(r => setTimeout(() => r(null), maxWait))]);
+  const late = Symbol('late');
+  const raw = await Promise.race([IDB.get('state'), new Promise(r => setTimeout(() => r(late), maxWait))]);
+  if(raw === late){ IDB_HAD = true; return false; } // não sabemos: não mexe e não sobrescreve
   let o = null; try{ o = raw ? cleanState(JSON.parse(raw)) : null; }catch(e){}
-  if(hasProgress(o) && (!hasProgress(S) || (o.savedAt||0) > (S.savedAt||0))){
+  IDB_HAD = !!o;
+  if(hasProfile(o) && (!LOCAL_FOUND || (o.savedAt||0) > (S.savedAt||0))){
     S = o; save(); return true;
   }
+  return false;
+}
+
+/* Outra aba salvou algo mais novo? Atualiza a memória desta aba para não gravar por cima. */
+function refreshFromOtherTab(){
+  const o = readLS(KEY);
+  if(o && (o.savedAt||0) > (S.savedAt||0)){ S = o; return true; }
   return false;
 }
 

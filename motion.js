@@ -39,9 +39,13 @@
   document.addEventListener('pointerover',hover,{passive:true});
   document.addEventListener('pointerout',leave,{passive:true});
 
+  let observers = [];
   window.Motion = {
+    /* Para de observar as unidades antigas antes de trocar a tela */
+    clear(){ observers.forEach(io=>io.disconnect()); observers = []; },
     /* Trilha: os círculos aparecem em sequência quando a unidade entra na tela */
     path(root){
+      this.clear();
       if(!ok()) return;
       root.querySelectorAll('.unit').forEach(unit=>{
         const nodes = unit.querySelectorAll('.node:not(.newly)');
@@ -50,7 +54,7 @@
           if(!en.isIntersecting) return; io.disconnect();
           gsap.to(nodes,{scale:1,rotation:0,duration:.6,ease:'back.out(2.2)',stagger:.08});
         }),{threshold:.1});
-        io.observe(unit);
+        io.observe(unit); observers.push(io);
       });
     },
     /* Lição: pergunta e opções entram uma depois da outra */

@@ -58,13 +58,13 @@
   const ALGOS = [
     ['Fazer um bolo 🎂',['Misturar os ingredientes','Colocar na forma','Assar no forno','Esperar esfriar']],
     ['Mandar uma mensagem 💬',['Abrir o app','Escolher a amiga','Digitar a mensagem','Apertar enviar']],
-    ['Atravessar a rua 🚦',['Parar na calçada','Olhar para os dois lados','Esperar o sinal verde','Atravessar']],
+    ['Atravessar a rua 🚦',['Chegar na faixa de pedestres','Esperar o sinal verde','Atravessar a rua','Chegar do outro lado']],
     ['Tomar banho 🛁',['Ligar o chuveiro','Passar sabonete','Enxaguar','Se secar com a toalha']],
     ['Lavar as mãos 🧼',['Molhar as mãos','Passar sabão','Esfregar bem','Enxaguar']],
     ['Salvar um desenho no computador 🎨',['Fazer o desenho','Clicar em Salvar','Dar um nome','Confirmar']],
     ['Plantar uma flor 🌻',['Cavar um buraco','Colocar a semente','Cobrir com terra','Regar']],
-    ['Ligar o videogame 🎮',['Ligar a TV','Ligar o videogame','Pegar o controle','Escolher o jogo']],
-    ['Fazer pipoca 🍿',['Colocar milho na panela','Ligar o fogo','Esperar estourar','Servir na tigela']],
+    ['Escovar os dentes 🪥',['Pegar a escova','Colocar pasta','Escovar os dentes','Enxaguar a boca']],
+    ['Fazer pipoca 🍿',['Colocar milho na panela','Esperar o milho estourar','Despejar na tigela','Comer a pipoca']],
   ];
   function algoQ(d){
     const [name, steps] = rp(ALGOS);

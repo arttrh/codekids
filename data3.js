@@ -187,7 +187,7 @@ UNITS.push(
     {t:'mc', p:'Qual linguagem faz a página reagir aos cliques?', o:['JavaScript','HTML','CSS'], h:'É a dos movimentos.', e:'HTML = o que tem, CSS = aparência, JavaScript = ação!'},
     {t:'mc', p:'O que <code>alert("Oi!")</code> faz?', o:['Mostra uma janelinha com Oi!','Pinta a tela de vermelho','Fecha o site'], h:'Alerta é um aviso.', e:'alert mostra um aviso na tela.'},
     {t:'fill', p:'Complete para mostrar um aviso:', c:'___("Você ganhou uma estrela! ⭐")', o:['alert','print','color'], h:'No navegador, o aviso é…', e:'<code>alert</code> é o aviso do JavaScript.'},
-    {t:'mc', p:'Este app (o CodeKids) foi feito com…', o:['HTML, CSS e JavaScript','Só Python','Massinha de modelar'], h:'É um site!', e:'Todo site usa os três juntos. Você está aprendendo como este app foi feito!'},
+    {t:'mc', p:'Este app (o CodeKids) foi feito com…', o:['HTML, CSS e JavaScript','Só Python','Massinha de modelar'], h:'É um site!', e:'Este app usa os três juntos. Você está aprendendo como ele foi feito!'},
     {t:'mc', p:'O que é um <b>clique</b> para o JavaScript?', o:['Um evento que pode disparar uma ação','Um erro','Uma cor'], h:'Algo que acontece na página…', e:'Cliques, toques e teclas são <b>eventos</b>. O JavaScript escuta e responde!'},
     {t:'order', p:'Coloque as linguagens na ordem em que montamos um site:', b:['HTML: o que tem','CSS: a aparência','JavaScript: as ações'], h:'Primeiro o esqueleto.', e:'Esqueleto, roupa e movimento. Assim nasce um site!'}
   ]}
@@ -226,7 +226,7 @@ UNITS.push(
   ]},
   { title:'Programando um robô',
     tips:[
-      {em:'🔁', t:'O loop do robô', x:'Robôs ficam num loop que nunca acaba: <b>sentir, pensar, agir</b>, de novo e de novo.', c:'while True:\n    # sentir\n    # pensar\n    # agir'},
+      {em:'🔁', t:'O loop do robô', x:'Robôs ficam num loop que nunca acaba: <b>sentir, pensar, agir</b>, de novo e de novo.', c:'while True:\n    sentir()\n    pensar()\n    agir()'},
       {em:'🎮', t:'Comandos do robô', x:'Imagine que nosso robô já conhece os comandos <code>andar()</code>, <code>parar()</code> e <code>girar()</code>. Eles são funções!'},
       {em:'💡', t:'Piscando um LED', x:'Um LED é uma luzinha. Ligar, esperar, desligar e esperar dentro de um loop faz ele piscar!', c:'while True:\n    ligar_led()\n    esperar(1)\n    desligar_led()\n    esperar(1)'}
     ],
