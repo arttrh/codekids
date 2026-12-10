@@ -304,8 +304,9 @@ const isInstalled = () => matchMedia('(display-mode: standalone)').matches || na
 /* Mostra quantas das 3 cópias foram gravadas da última vez */
 function copiesLine(){
   const list=[saved.main,saved.bak,saved.idb];
-  if(list.every(v=>v===null)) return `<li class="ok">✓ Guardado em 3 cópias</li>`;
-  const ok=list.filter(v=>v!==false).length;
+  if(list.every(v=>v===null)) return `<li class="ok">✓ Guardado neste aparelho</li>`;
+  if(list.includes(null) && !list.includes(false)) return `<li class="ok">✓ Salvando…</li>`;
+  const ok=list.filter(v=>v===true).length;
   if(ok===3) return `<li class="ok">✓ Salvo agora mesmo nas 3 cópias</li>`;
   if(ok===0) return `<li class="bad">⚠️ Não consegui salvar. O navegador está no modo anônimo ou sem espaço?</li>`;
   return `<li class="warn">⚠️ Salvo em ${ok} de 3 cópias. Faça um backup para garantir.</li>`;
@@ -836,7 +837,15 @@ document.addEventListener('keydown',e=>{
 });
 
 /* Se outra aba salvar, esta aba atualiza a memória para não gravar um estado velho por cima */
-addEventListener('storage',e=>{ if(e.key===KEY && refreshFromOtherTab() && !L && !document.querySelector('.modal') && document.querySelector('.shell')) renderHome(); });
+addEventListener('storage',e=>{
+  if(e.key!==KEY) return;
+  const old=S;
+  if(!refreshFromOtherTab()) return;
+  // a outra aba trocou o perfil (recomeçou ou restaurou um backup)? então a lição/treino aberto aqui é do perfil antigo
+  const replaced = S.name!==old.name || S.xp<old.xp || Object.keys(old.done).some(k=>!S.done[k]);
+  if(L && replaced){ L=null; view='learn'; renderHome(); toast('Seu progresso mudou em outra aba. Abri a versão nova. 💜'); return; }
+  if(!L && !document.querySelector('.modal') && document.querySelector('.shell')) renderHome();
+});
 
 /* ========================= INÍCIO ========================= */
 (async function init(){
@@ -853,7 +862,7 @@ addEventListener('storage',e=>{ if(e.key===KEY && refreshFromOtherTab() && !L &&
   syncMedals();
   // só grava se algo mudou ou se falta alguma das 3 cópias (quem vinha da versão antiga).
   // Abrir o app sem mudar nada nunca grava por cima de outra aba.
-  const missingCopy = hasProfile(S) && (!localStorage.getItem(BAK) || !IDB_HAD);
+  const missingCopy = hasProfile(S) && (!readLS(BAK) || !IDB_HAD);
   if(JSON.stringify(S)!==before || missingCopy) save();
   renderHome();
   askPersist().then(()=>{ if(view==='me' && !L) renderHome(); });

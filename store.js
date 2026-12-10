@@ -82,8 +82,8 @@ function save(){
   const j = JSON.stringify(S);
   try{ localStorage.setItem(KEY, j); saved.main = true; }catch(e){ saved.main = false; }
   try{ localStorage.setItem(BAK, j); saved.bak = true; }catch(e){ saved.bak = false; }
-  const at = S.savedAt;
-  IDB.set('state', j).then(ok => { if(S.savedAt === at || !ok) saved.idb = ok; });
+  const at = S.savedAt; saved.idb = null; // ainda gravando
+  IDB.set('state', j).then(ok => { if(S.savedAt === at) saved.idb = ok; });
 }
 
 /* ---------- IndexedDB (terceira cópia) ---------- */
@@ -109,9 +109,15 @@ const IDB = {
   async set(k, v){
     try{ const db = await this.open();
       return await new Promise(res => {
-        const tx = db.transaction('kv','readwrite');
-        tx.oncomplete = () => res(true); tx.onerror = tx.onabort = () => res(false);
-        tx.objectStore('kv').put(v, k);
+        const tx = db.transaction('kv','readwrite'), st = tx.objectStore('kv');
+        tx.oncomplete = () => { if(k === 'state') IDB_UNKNOWN = false; res(true); };
+        tx.onerror = tx.onabort = () => res(false);
+        if(k === 'state' && IDB_UNKNOWN){
+          // a leitura do início demorou demais: antes de gravar por cima, guarda a cópia
+          // que já estava lá (na mesma transação), para nada se perder
+          const q = st.get('state');
+          q.onsuccess = () => { if(q.result && q.result !== v) st.put(q.result, 'before-overwrite'); st.put(v, k); };
+        } else st.put(v, k);
       });
     }catch(e){ return false; }
   },
@@ -127,11 +133,12 @@ const IDB = {
    Regra: a cópia do IndexedDB só entra se o localStorage não tinha NENHUMA cópia válida
    (o navegador apagou) ou se ela é mais nova. Assim um "Recomeçar do zero" confirmado,
    que grava um estado vazio com data nova, nunca é desfeito por um registro antigo. */
-let IDB_HAD = false; // o IndexedDB já tinha uma cópia? (se não, a abertura cria uma)
+let IDB_HAD = false;     // o IndexedDB já tinha uma cópia? (se não, a abertura cria uma)
+let IDB_UNKNOWN = false; // a leitura do início demorou demais e não sabemos o que tem lá
 async function recoverFromIDB(maxWait = 4000){
   const late = Symbol('late');
   const raw = await Promise.race([IDB.get('state'), new Promise(r => setTimeout(() => r(late), maxWait))]);
-  if(raw === late){ IDB_HAD = true; return false; } // não sabemos: não mexe e não sobrescreve
+  if(raw === late){ IDB_HAD = true; IDB_UNKNOWN = true; return false; } // não sabemos: a 1ª gravação guarda a cópia antiga antes
   let o = null; try{ o = raw ? cleanState(JSON.parse(raw)) : null; }catch(e){}
   IDB_HAD = !!o;
   if(hasProfile(o) && (!LOCAL_FOUND || (o.savedAt||0) > (S.savedAt||0))){

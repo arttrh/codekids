@@ -374,6 +374,9 @@ code{font-family:var(--mono);background:#F0EDFF;color:var(--purple-d);padding:1p
 
 /* ---------- Dicas ---------- */
 .tips .center{justify-content:flex-start;padding-top:10px}
+/* centraliza quando sobra espaço, mas em tela baixa o topo continua alcançável pela rolagem */
+.screen:not(.tips) .center>:first-child{margin-top:auto}
+.screen:not(.tips) .center>:last-child{margin-bottom:auto}
 .tip-art{width:180px;height:180px;border-radius:50%;display:grid;place-items:center;font-size:84px;margin:18px auto 22px;background:radial-gradient(circle at 35% 30%,color-mix(in srgb,var(--uc) 35%,#fff),color-mix(in srgb,var(--uc) 18%,#fff));position:relative;animation:tipIn .55s var(--spring) both}
 .tip-art span{animation:float 3s ease-in-out infinite;display:block}
 @keyframes float{0%,100%{transform:translateY(0) rotate(-4deg)}50%{transform:translateY(-6px) rotate(4deg)}}
@@ -393,7 +396,7 @@ code{font-family:var(--mono);background:#F0EDFF;color:var(--purple-d);padding:1p
 .tip-nav .btn.ghost{width:auto;padding:15px 20px}
 
 /* ---------- Resultado ---------- */
-.center{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:24px;max-width:500px;margin:0 auto;width:100%;overflow-y:auto}
+.center{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;text-align:center;padding:24px;max-width:500px;margin:0 auto;width:100%;overflow-y:auto}
 .hero{position:relative;width:200px;height:190px;display:grid;place-items:center;margin-bottom:6px;flex:none}
 .hero .rays{position:absolute;inset:-30px;border-radius:50%;background:repeating-conic-gradient(color-mix(in srgb,var(--uc) 22%,transparent) 0 12deg,transparent 12deg 24deg);animation:spin 14s linear infinite;mask:radial-gradient(circle,#000 30%,transparent 70%);-webkit-mask:radial-gradient(circle,#000 30%,transparent 70%)}
 @keyframes spin{to{transform:rotate(360deg)}}
