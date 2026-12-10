@@ -174,7 +174,7 @@ UNITS.push(
     {t:'fill', p:'Complete para deixar o título <b>azul</b>:', c:'h1 {\n  ___: blue;\n}', o:['color','size','print'], h:'Color quer dizer cor.', e:'<code>color: blue;</code> pinta o texto de azul.'},
     {t:'mc', p:'Qual propriedade muda a <b>cor do fundo</b>?', o:['background','color','font-size'], m:1, h:'Fundo em inglês é background.', e:'<code>background</code> pinta o fundo.'},
     {t:'mc', p:'Qual propriedade deixa os cantos <b>redondinhos</b>?', o:['border-radius','font-size','color'], m:1, h:'Radius é raio, como de um círculo.', e:'Os botões deste app usam border-radius!'},
-    {t:'mc', p:'O que está faltando nessa linha de CSS?<br><code>color: red</code>', o:['O ponto e vírgula ;','Os parênteses','As aspas'], h:'Olhe o fim da linha.', e:'Cada regra do CSS termina com <code>;</code>.'},
+    {t:'mc', p:'Qual sinal separa uma regra da outra?<br><code>color: red</code> ___ <code>font-size: 20px;</code>', o:['O ponto e vírgula ;','Os parênteses ( )','As aspas " "'], h:'Ele aparece no fim de cada linha de CSS.', e:'O <code>;</code> separa as regras. Na última ele é opcional, mas é bom costume colocar sempre.'},
     {t:'mc', p:'HTML é o esqueleto e CSS é…', o:['A roupa','O cérebro','O teclado'], h:'Releia a primeira dica.', e:'E o JavaScript, que vem na próxima lição, são os movimentos!'}
   ]},
   { title:'JavaScript: os movimentos',

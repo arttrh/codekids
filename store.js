@@ -24,21 +24,48 @@ const DEFAULTS = () => ({
   savedAt:0
 });
 
-function readLS(k){ try{ const r = localStorage.getItem(k); return r ? JSON.parse(r) : null; }catch(e){ return null; } }
+/* Confere o formato de um estado salvo. Campos com tipo errado voltam ao padrão,
+   para um campo estragado nunca travar o app nem apagar o resto do progresso. */
+const isMap = v => !!v && typeof v === 'object' && !Array.isArray(v);
+const isNum = v => typeof v === 'number' && isFinite(v) && v >= 0;
+function cleanState(o){
+  if(!isMap(o)) return null;
+  const d = DEFAULTS(), s = Object.assign({}, d);
+  for(const k of Object.keys(d)){
+    const v = o[k];
+    if(v === undefined) continue;
+    if(isMap(d[k])) s[k] = isMap(v) ? v : d[k];
+    else if(typeof d[k] === 'number') s[k] = isNum(v) ? v : d[k];
+    else if(typeof d[k] === 'string') s[k] = typeof v === 'string' ? v : d[k];
+    else if(typeof d[k] === 'boolean') s[k] = typeof v === 'boolean' ? v : d[k];
+  }
+  return s;
+}
+
+function readLS(k){ try{ const r = localStorage.getItem(k); return r ? cleanState(JSON.parse(r)) : null; }catch(e){ return null; } }
 const hasProgress = o => !!o && (o.xp > 0 || Object.keys(o.done||{}).length > 0);
 
+/* Estado da versão antiga (antes das medalhas guardadas)? Usado para manter medalhas já ganhas. */
+let LEGACY = false;
 function load(){
   const main = readLS(KEY), bak = readLS(BAK);
   let src = main;
   if(!hasProgress(main) && hasProgress(bak)) src = bak;                 // principal sumiu: usa a reserva
   else if(main && bak && (bak.savedAt||0) > (main.savedAt||0)) src = bak; // reserva mais nova
-  return Object.assign(DEFAULTS(), src || {});
+  let raw = null; try{ raw = JSON.parse(localStorage.getItem(src===bak ? BAK : KEY)); }catch(e){}
+  LEGACY = hasProgress(src) && !(raw && isMap(raw.got));
+  return src || DEFAULTS();
 }
 
 let S = load();
 let storageOK = true, persisted = false;
 
+/* Enquanto a cópia do IndexedDB ainda está sendo lida, nada é gravado,
+   para uma cópia mais velha nunca passar por cima de uma mais nova. */
+let saveHold = false, savePending = false;
+
 function save(){
+  if(saveHold){ savePending = true; return; }
   S.savedAt = Date.now();
   const j = JSON.stringify(S);
   try{ localStorage.setItem(KEY, j); localStorage.setItem(BAK, j); storageOK = true; }
@@ -75,11 +102,21 @@ const IDB = {
 
 /* Se o navegador apagou o localStorage mas o IndexedDB ainda tem os dados, recupera */
 async function recoverFromIDB(onRecovered){
-  const raw = await IDB.get('state'); if(!raw) return;
-  let o; try{ o = JSON.parse(raw); }catch(e){ return; }
-  if(hasProgress(o) && (!hasProgress(S) || (o.savedAt||0) > (S.savedAt||0))){
-    S = Object.assign(DEFAULTS(), o); save(); onRecovered && onRecovered();
+  saveHold = true;
+  let recovered = false;
+  try{
+    const raw = await IDB.get('state');
+    let o = null; try{ o = raw ? cleanState(JSON.parse(raw)) : null; }catch(e){}
+    if(hasProgress(o) && (!hasProgress(S) || (o.savedAt||0) > (S.savedAt||0))){
+      // junta o que ela já fez nesta sessão (se fez algo) com o progresso recuperado
+      if(hasProgress(S)) Object.assign(o.done, S.done);
+      S = o; recovered = true;
+    }
+  }finally{
+    saveHold = false;
+    if(recovered || savePending){ savePending = false; save(); }
   }
+  if(recovered && onRecovered) onRecovered();
 }
 
 /* Pede ao navegador para NÃO apagar os dados sozinho (ex.: quando o celular fica sem espaço) */
@@ -114,6 +151,7 @@ function applyFreezes(){
 }
 
 function addXP(gain){
+  applyFreezes(); // se o app ficou aberto de um dia para o outro, o protetor também vale
   const today = dayStr();
   if(S.lastDay !== today){
     S.streak = S.lastDay===yesterday() ? S.streak+1 : 1;
@@ -148,8 +186,8 @@ function parseBackup(text){
   let o;
   if(text.startsWith('CK2:')) o = JSON.parse(fromB64(text.slice(4)));
   else { const j = JSON.parse(text); o = j && j.data ? j.data : j; }
-  if(!o || typeof o !== 'object' || typeof o.xp !== 'number' || typeof o.done !== 'object') throw new Error('backup inválido');
-  return Object.assign(DEFAULTS(), o);
+  if(!isMap(o) || !isNum(o.xp) || !isMap(o.done)) throw new Error('backup inválido');
+  return cleanState(o);
 }
 
 function downloadBackup(){

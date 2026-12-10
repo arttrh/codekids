@@ -5,7 +5,7 @@
      sem internet, usa a cópia guardada.
    - NÃO mexe no progresso (ele fica no localStorage/IndexedDB).
    ========================================================= */
-const CACHE = 'codekids-app-v3';
+const CACHE = 'codekids-app-v4';
 const FILES = ['./','index.html','style.css','store.js','mascot.js','motion.js','data1.js','data2.js','data3.js','train.js','app.js','vendor/gsap.min.js','manifest.webmanifest','icon-192.png'];
 
 self.addEventListener('install', e => {
@@ -28,17 +28,21 @@ self.addEventListener('fetch', e => {
   const isFont = /fonts\.(googleapis|gstatic)\.com$/.test(url.hostname);
   if (!sameOrigin && !isFont) return;
 
-  e.respondWith(
-    fetch(req)
-      .then(res => {
-        if (res && (res.ok || res.type === 'opaque')) {
-          const copy = res.clone();
-          caches.open(CACHE).then(c => c.put(req, copy));
-        }
-        return res;
-      })
-      .catch(() => caches.match(req, { ignoreSearch: true })
-        .then(hit => hit || (req.mode === 'navigate' ? caches.match('index.html') : undefined))
-        .then(hit => hit || Response.error()))
-  );
+  const fromCache = () => caches.match(req, { ignoreSearch: true })
+    .then(hit => hit || (req.mode === 'navigate' ? caches.match('index.html') : undefined));
+
+  const network = fetch(req).then(res => {
+    if (res.ok || res.type === 'opaque') return res;
+    throw new Error('HTTP ' + res.status); // erro do servidor: tenta a cópia guardada
+  });
+
+  // guarda a versão nova no cache; o worker espera essa gravação terminar
+  e.waitUntil(network
+    .then(res => caches.open(CACHE).then(c => c.put(req, res.clone())))
+    .catch(() => {}));
+
+  e.respondWith(network.then(
+    res => res.clone(),
+    err => fromCache().then(hit => hit || fetch(req).catch(() => Response.error()))
+  ));
 });

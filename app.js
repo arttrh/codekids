@@ -36,6 +36,15 @@ const MEDALS = [
   {id:'backup',  m:'💾', n:'Precavida',           d:'Faça um backup do progresso',     ok:s=>!!s.lastBackup},
 ];
 const earned = M => !!(S.got && S.got[M.id]) || M.ok(S);
+/* Quem terminou as 30 lições da versão antiga já tinha a medalha "Programadora".
+   Ela continua valendo, mesmo depois que entraram lições novas. */
+const ORIGINAL_UNITS = ['pc','dentro','algo','var','if','loop','list','func','net'];
+function keepLegacyMedals(){
+  if(!LEGACY) return;
+  LEGACY = false;
+  S.got = S.got || {};
+  if(!S.got.all && ORIGINAL_UNITS.every(id=>{ const i=unitIdx(id); return i>=0 && unitDone(i); })) S.got.all = dayStr();
+}
 function syncMedals(){
   S.got = S.got || {}; const n = [];
   MEDALS.forEach(M=>{ if(!S.got[M.id] && M.ok(S)){ S.got[M.id] = dayStr(); n.push(M); } });
@@ -420,7 +429,7 @@ function showBackupCode(){
       if(act!=='copy') return;
       const ta=el.querySelector('textarea'); ta.select();
       const done=()=>{ S.lastBackup=Date.now(); syncMedals(); save(); toast('Código copiado! 📋'); renderHome(); };
-      (navigator.clipboard ? navigator.clipboard.writeText(code) : Promise.reject()).then(done).catch(()=>{ try{ document.execCommand('copy'); done(); }catch(e){ toast('Selecione o texto e copie manualmente.'); } });
+      (navigator.clipboard ? navigator.clipboard.writeText(code) : Promise.reject()).then(done).catch(()=>{ let ok=false; try{ ok=document.execCommand('copy'); }catch(e){} ok ? done() : toast('Selecione o texto e copie manualmente.'); });
       return false;
     }, 'sheet');
   m.querySelector('textarea').addEventListener('focus',e=>e.target.select());
@@ -441,7 +450,7 @@ function showRestore(){
 function confirmRestore(data){
   const lessons=Object.keys(data.done||{}).length;
   modal(`${bot('think')}<h2>Trocar pelo backup?</h2>
-    <div class="sheet-info"><span>🧸 ${esc(data.name||'sem nome')}</span><span>💎 ${data.xp} XP</span><span>📚 ${lessons} ${plural(lessons,'lição','lições')}</span><span>🔥 recorde ${data.bestStreak||0}</span></div>
+    <div class="sheet-info"><span>🧸 ${esc(data.name||'sem nome')}</span><span>💎 ${esc(data.xp)} XP</span><span>📚 ${lessons} ${plural(lessons,'lição','lições')}</span><span>🔥 recorde ${esc(data.bestStreak||0)}</span></div>
     <p>O progresso de agora será trocado por esse.</p>
     <div class="stack"><button class="btn purple" data-act="yes">Sim, restaurar</button><button class="btn ghost" data-act="no">Cancelar</button></div>`,
     act=>{ if(act!=='yes') return;
@@ -790,11 +799,25 @@ document.addEventListener('keydown',e=>{
   const n=+e.key; if(n>=1&&n<=4){const o=app.querySelector(`.opt[data-i="${n-1}"]`); if(o) o.click();}
 });
 
+/* Progresso recuperado do IndexedDB depois que a tela já abriu */
+function lateRecovered(){
+  applyFreezes(); syncMedals(); save();
+  const nm=document.getElementById('nm'); if(nm && S.name) nm.closest('.modal').remove(); // não pede o nome de novo
+  if(!L && document.querySelector('#app .shell')){ lastXP=null; renderHome(); } // não interrompe lição nem treino
+  toast('Encontrei seu progresso guardado e trouxe de volta! 💜');
+}
+
 /* ========================= INÍCIO ========================= */
 (async function init(){
-  // 1) se o navegador apagou a cópia principal, tenta recuperar do IndexedDB (no máximo 1,5 s)
-  await Promise.race([recoverFromIDB(()=>setTimeout(()=>toast('Encontrei seu progresso guardado e trouxe de volta! 💜'),600)), new Promise(r=>setTimeout(r,1500))]);
+  // 1) se o navegador apagou a cópia principal, tenta recuperar do IndexedDB.
+  //    Espera no máximo 1,5 s; se a leitura demorar mais, a tela é atualizada quando ela terminar
+  //    (e nada é gravado até lá, para não passar por cima da cópia mais nova).
+  let late = false;
+  const recovered = () => late ? lateRecovered() : setTimeout(()=>toast('Encontrei seu progresso guardado e trouxe de volta! 💜'),600);
+  await Promise.race([recoverFromIDB(recovered), new Promise(r=>setTimeout(r,1500))]);
+  late = true;
   // 2) protetor de sequência e medalhas que já tinham sido ganhas
+  keepLegacyMedals();
   applyFreezes();
   syncMedals();
   if(hasProgress(S)) save(); // garante as 3 cópias para quem já usava a versão antiga
@@ -806,4 +829,7 @@ document.addEventListener('keydown',e=>{
     <button class="btn purple" data-act="ok">Vamos!</button>`);
 })();
 
-if('serviceWorker' in navigator) addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
+if('serviceWorker' in navigator){
+  const registerSW=()=>navigator.serviceWorker.register('sw.js').catch(()=>{});
+  document.readyState==='complete' ? registerSW() : addEventListener('load', registerSW, {once:true});
+}
